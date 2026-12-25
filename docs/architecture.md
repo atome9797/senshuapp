@@ -1,28 +1,28 @@
-# 설계 문서
+# 設計資料
 
-[← README](../README.md)
+[← README](../README.md) · [한국어](ko/architecture.md)
 
-## 시스템 구성 (C4 컨테이너)
+## システム構成（C4 コンテナ図）
 
 ```mermaid
 flowchart TB
-  Student(["센슈대 학생"])
+  Student(["専修大学の学生"])
   subgraph Senfi["センピ"]
-    Client["클라이언트<br/>Expo · React Native<br/>iOS · Android · 웹"]
-    SW["서비스 워커<br/>웹 알림 복호화"]
+    Client["クライアント<br/>Expo · React Native<br/>iOS · Android · Web"]
+    SW["Service Worker<br/>Web 通知の復号"]
     Api["API<br/>Expo Router API Routes"]
-    Db[("데이터베이스<br/>PostgreSQL")]
-    Cron["예약 작업<br/>pg_cron"]
+    Db[("データベース<br/>PostgreSQL")]
+    Cron["定期ジョブ<br/>pg_cron"]
   end
-  GoogleApi["Google API<br/>로그인 · Classroom · Gmail · Drive"]
-  Univ["대학 공개 사이트<br/>공지 · 시라바스"]
-  Push["푸시 서비스<br/>Web Push · Expo Push"]
-  Llm["AI API<br/>공지 요약 · 챗봇 (선택)"]
+  GoogleApi["Google API<br/>ログイン · Classroom · Gmail · Drive"]
+  Univ["大学の公開サイト<br/>お知らせ · シラバス"]
+  Push["プッシュサービス<br/>Web Push · Expo Push"]
+  Llm["AI API<br/>お知らせの要約 · チャット（任意）"]
   Student --> Client
-  Client -->|"개인 데이터"| GoogleApi
-  Client -->|"공개 데이터 · 알림 등록"| Api
+  Client -->|"個人データ"| GoogleApi
+  Client -->|"公開データ · 通知の登録"| Api
   Api --> Db
-  Cron -->|"5분마다, 한 번 쓰는 토큰"| Api
+  Cron -->|"5分ごと、使い捨てトークン"| Api
   Api --> Univ
   Api --> Push
   Api -.-> Llm
@@ -31,54 +31,54 @@ flowchart TB
   SW --> Student
 ```
 
-## 데이터를 두는 곳
+## データの保存先
 
-| 데이터 | 두는 곳 | 서버로 가는가 |
+| データ | 保存先 | サーバーに送るか |
 |---|---|---|
-| Classroom 수업·공지·과제 | 기기 | 원문은 가지 않음. 웹 알림을 켜면 암호문만 |
-| 시라바스 검색 조건(수업명·학기·요일·교시) | 서버 DB(검색 결과의 키) | 계정 정보 없이 감 |
-| 포털 공지 메일(Gmail) | 기기 | 암호문으로도 가지 않음 |
-| 이수 기록·시간표 편집 | 기기, 켜면 본인의 Google Drive | 가지 않음 |
-| 대학 공지·시라바스 | 서버 DB | 공개 데이터 |
-| 웹의 수업 알림 문구 | 서버 DB | 암호문만 |
-| 챗봇 질문 | 저장하지 않음 | 답을 만들 때만 |
+| Classroom の授業・お知らせ・課題 | 端末 | 原文は送らない。Web 通知を有効にした場合は暗号文のみ |
+| シラバスの検索条件（授業名・学期・曜日・時限） | サーバーの DB（検索結果のキー） | アカウント情報を付けずに送る |
+| ポータルのお知らせメール（Gmail） | 端末 | 暗号文でも送らない |
+| 履修記録・時間割の編集 | 端末。有効にすると本人の Google Drive | 送らない |
+| 大学のお知らせ・シラバス | サーバーの DB | 公開データ |
+| Web の授業通知の文面 | サーバーの DB | 暗号文のみ |
+| チャットの質問 | 保存しない | 回答を作るときだけ |
 
-앱은 학교 계정의 비밀번호를 받지 않고, 로그인이 필요한 학교 사이트를 크롤링하지 않습니다.
+アプリは大学アカウントのパスワードを受け取らず、ログインが必要な大学サイトのクローリングも行いません。
 
-## 웹 수업 알림의 흐름
+## Web の授業通知の流れ
 
 ```mermaid
 sequenceDiagram
-  participant B as 브라우저
+  participant B as ブラウザ
   participant S as API
   participant D as DB
   participant C as pg_cron
-  participant P as 푸시 서비스
-  participant W as 서비스 워커
-  B->>B: 시간표로 알림 문구 생성
-  B->>B: 내보낼 수 없는 키로 암호화 (AES-GCM)
-  B->>S: 암호문 + 보낼 시각
-  S->>D: 저장
-  loop 5분마다
-    C->>S: 한 번 쓰는 토큰으로 호출
-    S->>D: 토큰을 지우며 확인, 보낼 알림 조회
-    S->>P: 암호문 그대로 발송
+  participant P as プッシュサービス
+  participant W as Service Worker
+  B->>B: 時間割から通知の文面を作成
+  B->>B: 取り出せない鍵で暗号化 (AES-GCM)
+  B->>S: 暗号文 + 送信時刻
+  S->>D: 保存
+  loop 5分ごと
+    C->>S: 使い捨てトークンで呼び出し
+    S->>D: トークンを消しながら確認、送る通知を取得
+    S->>P: 暗号文のまま送信
   end
-  P->>W: 전달
-  W->>W: 같은 기기의 키로 복호화해 표시
+  P->>W: 配信
+  W->>W: 同じ端末の鍵で復号して表示
 ```
 
-iOS·Android 앱은 수업 알림을 기기 안에서 예약하므로 서버에 아무것도 맡기지 않습니다.
+iOS・Android アプリは授業の通知を端末内で予約するため、サーバーには何も預けません。
 
-## 데이터 모델
+## データモデル
 
-주요 테이블만 간추린 그림입니다.
+主なテーブルだけを抜き出した図です。
 
 ```mermaid
 erDiagram
-  notices ||--o| notice_insights : "요약과 판정"
-  push_subscriptions ||--o{ push_reminders : "맡긴 알림"
-  push_devices ||--o{ push_tickets : "발송 결과"
+  notices ||--o| notice_insights : "要約と判定"
+  push_subscriptions ||--o{ push_reminders : "預けた通知"
+  push_devices ||--o{ push_tickets : "送信結果"
   notices {
     text id PK
     text title
@@ -112,29 +112,29 @@ erDiagram
   }
 ```
 
-모든 테이블에 RLS를 켜고 공개 키에는 권한을 주지 않아, 서버만 DB를 읽고 씁니다.
+すべてのテーブルで RLS を有効にし、公開キーには権限を与えていないため、DB を読み書きできるのはサーバーだけです。
 
-## 코드 구조
+## コードの構成
 
 ```
 src/
-├── app/         라우트와 API 엔드포인트
-├── screens/     화면 본체
-├── components/  공용 UI
-├── hooks/       상태와 데이터 받기
-├── utils/       화면과 떨어진 순수 로직
-├── constants/   학사력, 학과, 테마 같은 데이터
-└── server/      서버 전용 (앱에서 불러오면 린트가 막음)
+├── app/         ルートと API エンドポイント
+├── screens/     画面の本体
+├── components/  共通 UI
+├── hooks/       状態管理とデータ取得
+├── utils/       画面から切り離した純粋なロジック
+├── constants/   学事暦、学科、テーマなどのデータ
+└── server/      サーバー専用（アプリから読み込むと lint エラー）
 ```
 
-판정 로직을 `utils/`의 순수 함수로 떼어 두어, 화면 없이 테스트합니다.
+判定ロジックは `utils/` の純粋関数に切り出し、画面なしでテストしています。
 
-## 배포
+## デプロイ
 
 ```mermaid
 flowchart LR
-  Merge["main에 머지"] --> Web["웹 · API 배포"]
-  Web --> Preview["테스트 앱<br/>OTA 업데이트"]
-  Web --> Store["스토어 앱<br/>OTA 업데이트"]
-  Milestone["마일스톤 닫기"] --> Release["태그 · GitHub Release"]
+  Merge["main にマージ"] --> Web["Web · API をデプロイ"]
+  Web --> Preview["テスト用アプリ<br/>OTA 更新"]
+  Web --> Store["ストア版アプリ<br/>OTA 更新"]
+  Milestone["マイルストーンを閉じる"] --> Release["タグ · GitHub Release"]
 ```
